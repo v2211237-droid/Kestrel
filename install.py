@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Kestrel v0.5.5 — Updates Center + Splash + Glass + Corner Radius."""
+"""Kestrel v0.5.6 — Updates Center + Accent Color + Uninstall."""
 import sys, os, subprocess, platform, shutil, time
 from pathlib import Path
 
 APP_DIR = Path.home() / ".kestrel"
 APP_NAME = "Kestrel"
-APP_VERSION = "0.5.5"
+APP_VERSION = "0.5.6"
 MIN_PY = (3, 9)
 
 CONFIG_PY = r'''import json
@@ -69,8 +69,13 @@ I18N_PY = r'''T = {
 "tab_scan":"Сканирование","tab_island":"Остров","tab_accel":"Ускоритель","tab_graphics":"Графика",
 "tab_updates":"Обновления","tab_about":"О программе",
 "theme":"Тема","theme_dark":"Тёмная","theme_light":"Светлая","theme_glass":"Стекло",
-"accent":"Акцент","autostart":"Запуск с системой",
+"accent":"Цвет интерфейса (акцент)","pick_color":"Выбрать цвет","custom_color":"Свой цвет",
+"autostart":"Запуск с системой",
 "corner_radius":"Скругление углов",
+"uninstall":"🗑 Удалить Kestrel с ПК",
+"uninstall_confirm_title":"Удаление Kestrel",
+"uninstall_confirm":"Удалить Kestrel с этого компьютера?\n\nБудут удалены: файлы приложения, настройки и автозапуск.\nДействие необратимо.",
+"uninstall_yes":"Удалить","uninstall_no":"Отмена",
 "upd_auto":"Автопроверка обновлений","upd_interval":"Интервал проверки",
 "upd_min":"мин","upd_check":"Проверить обновления",
 "upd_checking":"Проверяю обновления...",
@@ -100,7 +105,7 @@ I18N_PY = r'''T = {
 "graph_rtx":"Трассировка лучей (Ray Tracing)","graph_rtx_desc":"Реалистичное освещение и тени. Требует мощную видеокарту.",
 "graph_dlss":"DLSS / FSR","graph_dlss_desc":"ИИ-масштабирование. Повышает FPS.",
 "graph_args":"Доп. аргументы запуска","graph_launch":"Запустить с настройками",
-"about_text":"Kestrel 0.5.5 — открытый антивирус · by @Dan_iks tg.",
+"about_text":"Kestrel 0.5.6 — открытый антивирус · by @Dan_iks tg.",
 "quit":"Выход","show":"Показать","weather":"Погода","loading":"Загрузка...",
 "scan_started":"Сканирование начато","scan_done":"Готово","error":"Ошибка",
 "remove":"Удалить","notifications":"Уведомления","no_notifications":"Нет уведомлений",
@@ -122,8 +127,13 @@ I18N_PY = r'''T = {
 "tab_scan":"Scan","tab_island":"Island","tab_accel":"Accelerator","tab_graphics":"Graphics",
 "tab_updates":"Updates","tab_about":"About",
 "theme":"Theme","theme_dark":"Dark","theme_light":"Light","theme_glass":"Glass",
-"accent":"Accent","autostart":"Start with system",
+"accent":"UI accent color","pick_color":"Pick color","custom_color":"Custom",
+"autostart":"Start with system",
 "corner_radius":"Corner radius",
+"uninstall":"🗑 Uninstall Kestrel",
+"uninstall_confirm_title":"Uninstall Kestrel",
+"uninstall_confirm":"Remove Kestrel from this computer?\n\nThis deletes: app files, settings and autostart.\nThis action cannot be undone.",
+"uninstall_yes":"Uninstall","uninstall_no":"Cancel",
 "upd_auto":"Auto-check for updates","upd_interval":"Check interval",
 "upd_min":"min","upd_check":"Check for updates",
 "upd_checking":"Checking for updates...",
@@ -153,7 +163,7 @@ I18N_PY = r'''T = {
 "graph_rtx":"Ray Tracing","graph_rtx_desc":"Realistic lighting.",
 "graph_dlss":"DLSS / FSR","graph_dlss_desc":"AI upscaling.",
 "graph_args":"Launch arguments","graph_launch":"Launch with settings",
-"about_text":"Kestrel 0.5.5 — open antivirus · by @Dan_iks tg.",
+"about_text":"Kestrel 0.5.6 — open antivirus · by @Dan_iks tg.",
 "quit":"Quit","show":"Show","weather":"Weather","loading":"Loading...",
 "scan_started":"Scan started","scan_done":"Done","error":"Error",
 "remove":"Remove","notifications":"Notifications","no_notifications":"No notifications",
@@ -365,14 +375,14 @@ def launch_game_with_settings(path, preset, rtx, dlss, args):
     try: subprocess.Popen(cmd, shell=True)
     except Exception: pass
 '''
-MAIN_PY = r'''"""Kestrel v0.5.5 — Full Implementation (Updater + Splash + Glass)."""
+MAIN_PY = r'''"""Kestrel v0.5.6 — Full Implementation (Updater + Accent + Uninstall)."""
 import sys, os, math, traceback, ctypes, json, subprocess, time, threading
 import urllib.request, urllib.parse, tempfile
 from pathlib import Path
 from datetime import datetime
 
 LOG = Path(__file__).parent / "kestrel.log"
-APP_V = "0.5.5"
+APP_V = "0.5.6"
 DEFAULT_UPD_URL = "https://raw.githubusercontent.com/v2211237-droid/Kestrel/main/version.json"
 def _log(m):
     try:
@@ -382,7 +392,7 @@ def _log(m):
 try:
     sys.path.insert(0,str(Path(__file__).parent))
     if sys.platform=="win32":
-        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kestrel.AntiVirus.0.5.5")
+        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kestrel.AntiVirus.0.5.6")
         except Exception: pass
 
     from PyQt6.QtWidgets import (
@@ -437,7 +447,6 @@ try:
         except Exception: return False
 
     class UpdateChecker(QThread):
-        """Проверяет version.json и сообщает о новой версии."""
         found=pyqtSignal(str,str)
         status=pyqtSignal(str)
         def __init__(self, url):
@@ -453,7 +462,6 @@ try:
             except Exception as e: self.status.emit("error: "+str(e))
 
     class UpdateDownloader(QThread):
-        """Скачивает новый install.py во временную папку."""
         downloaded=pyqtSignal(str)
         failed=pyqtSignal(str)
         def __init__(self, url):
@@ -569,6 +577,28 @@ try:
                 except FileNotFoundError: winreg.CloseKey(rk); return False
             return Path(key).exists()
         except Exception: return False
+
+    def run_uninstall():
+        """Планирует полное удаление Kestrel после закрытия приложения."""
+        app_dir=Path(__file__).parent
+        if sys.platform=="win32":
+            bat=Path(tempfile.gettempdir())/"kestrel_uninstall.bat"
+            script=(
+                "@echo off\r\n"
+                "timeout /t 2 /nobreak >nul\r\n"
+                'reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v Kestrel /f >nul 2>&1\r\n'
+                f'rd /s /q "{app_dir}"\r\n'
+            )
+            bat.write_text(script,encoding="ascii",errors="ignore")
+            DETACHED=0x00000008; HIDDEN=0x08000000
+            subprocess.Popen(["cmd","/c",str(bat)],creationflags=DETACHED|HIDDEN,
+                             cwd=str(Path(tempfile.gettempdir())))
+        else:
+            desktop=Path.home()/".config/autostart/kestrel.desktop"
+            try:
+                if desktop.exists(): desktop.unlink()
+            except Exception: pass
+            QTimer.singleShot(1500,lambda: shutil.rmtree(app_dir,ignore_errors=True))
 
     class WeatherThread(QThread):
         ready=pyqtSignal(dict)
@@ -1223,11 +1253,13 @@ try:
             self.cfg.set("graphics_profiles", value=self.profiles); self.cfg.save(); self._update_list()
             self.g_name.clear(); self.g_path.clear(); self.g_args.clear()
 
+    PRESET_COLORS=["#00d4aa","#0088ff","#7c4dff","#ff4757","#ffb020","#ff6ec7","#00e5ff","#4caf50"]
+
     class Settings(QDialog):
         def __init__(self,cfg,main=None):
             super().__init__()
             self.cfg=cfg; self.main=main; self.i18n=I18n(cfg.get("language"))
-            self.setWindowTitle(self.i18n("settings_title")); self.resize(700,660)
+            self.setWindowTitle(self.i18n("settings_title")); self.resize(700,680)
             self.setStyleSheet(qss(cfg.get("theme"),cfg.get("accent"),cfg.get("corner_radius",default=12)))
             if ICON.exists(): self.setWindowIcon(QIcon(str(ICON)))
             self._accent=cfg.get("accent")
@@ -1240,6 +1272,9 @@ try:
             t.addTab(self._updates(),self.i18n("tab_updates"))
             l.addWidget(t)
             r=QHBoxLayout(); r.addStretch()
+            self.un_btn=QPushButton(self.i18n("uninstall")); self.un_btn.setObjectName("danger")
+            self.un_btn.clicked.connect(self._uninstall)
+            r.addWidget(self.un_btn)
             c=QPushButton(self.i18n("cancel")); c.clicked.connect(self.reject)
             s=QPushButton(self.i18n("save")); s.setObjectName("primary"); s.clicked.connect(self._save)
             r.addWidget(c); r.addWidget(s); l.addLayout(r)
@@ -1253,6 +1288,18 @@ try:
             self.theme=QComboBox()
             for k,key in [("dark","theme_dark"),("light","theme_light"),("glass","theme_glass")]: self.theme.addItem(self.i18n(key),k)
             self.theme.setCurrentIndex({"dark":0,"light":1,"glass":2}.get(self.cfg.get("theme"),0)); l.addWidget(self.theme)
+            l.addWidget(self._l(self.i18n("accent")))
+            acc_row=QHBoxLayout(); acc_row.setSpacing(8)
+            self._accent_btns=[]
+            for c in PRESET_COLORS:
+                b=QPushButton(); b.setFixedSize(34,34); b.setToolTip(c)
+                b.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+                self._style_swatch(b,c)
+                b.clicked.connect(lambda _,col=c: self._set_accent(col))
+                acc_row.addWidget(b); self._accent_btns.append(b)
+            custom=QPushButton("🎨 "+self.i18n("custom_color")); custom.clicked.connect(self._pick_accent)
+            acc_row.addWidget(custom); acc_row.addStretch()
+            l.addLayout(acc_row)
             l.addWidget(self._l(self.i18n("corner_radius")))
             cr_row=QHBoxLayout()
             self.cr=QSlider(Qt.Orientation.Horizontal); self.cr.setRange(0,30); self.cr.setValue(int(self.cfg.get("corner_radius",default=12)))
@@ -1262,6 +1309,18 @@ try:
             l.addLayout(cr_row)
             self.as_=QCheckBox(self.i18n("autostart")); self.as_.setChecked(is_autostart()); l.addWidget(self.as_)
             l.addStretch(); return w
+        def _style_swatch(self,btn,color):
+            btn.setStyleSheet(f"QPushButton{{background:{color};border:2px solid transparent;border-radius:8px;min-width:34px;padding:0;}}"
+                              f"QPushButton:hover{{border-color:#ffffff;}}"
+                              f"QPushButton:checked{{border-color:#ffffff;}}")
+            btn.setCheckable(True); btn.setChecked(color.lower()==str(self._accent).lower())
+        def _set_accent(self,color):
+            self._accent=color
+            for b in self._accent_btns:
+                b.setChecked(b.toolTip().lower()==color.lower())
+        def _pick_accent(self):
+            col=QColorDialog.getColor(QColor(self._accent),self,self.i18n("pick_color"))
+            if col.isValid(): self._set_accent(col.name())
         def _island(self):
             w=QWidget(); l=QVBoxLayout(w); l.setContentsMargins(20,20,20,20); l.setSpacing(12)
             self.isw=QCheckBox(self.i18n("island_show_weather")); self.isw.setChecked(self.cfg.get("island","show_weather",default=True)); l.addWidget(self.isw)
@@ -1301,8 +1360,21 @@ try:
             self.upd_btn.setEnabled(False)
             self.main._check_updates(manual=True, status_label=self.upd_status,
                 on_finish=lambda: self.upd_btn.setEnabled(True))
+        def _uninstall(self):
+            mb=QMessageBox(self)
+            mb.setWindowTitle(self.i18n("uninstall_confirm_title"))
+            mb.setText(self.i18n("uninstall_confirm"))
+            mb.setIcon(QMessageBox.Icon.Warning)
+            yes=mb.addButton(self.i18n("uninstall_yes"),QMessageBox.ButtonRole.AcceptRole)
+            mb.addButton(self.i18n("uninstall_no"),QMessageBox.ButtonRole.RejectRole)
+            mb.exec()
+            if mb.clickedButton()!=yes: return
+            _log("uninstall requested by user")
+            run_uninstall()
+            QApplication.instance().quit()
         def _save(self):
             self.cfg.set("language",value=self.lang.currentData()); self.cfg.set("theme",value=self.theme.currentData())
+            self.cfg.set("accent",value=self._accent)
             self.cfg.set("corner_radius",value=self.cr.value())
             self.cfg.set("city",value=self.city.text().strip()); self.cfg.set("api_key",value=self.api.text().strip())
             self.cfg.set("island","show_weather",value=self.isw.isChecked()); self.cfg.set("island","show_stats",value=self.iss.isChecked())
@@ -1580,7 +1652,7 @@ def main():
     install_deps()
     close_running()
     write_files(); gen_icons()
-    print("\n✅ v0.5.5 installed! Запуск...")
+    print("\n✅ v0.5.6 installed! Запуск...")
     main_py=APP_DIR/"main.py"
     if platform.system()=="Windows":
         pw=Path(sys.executable).parent/"pythonw.exe"
