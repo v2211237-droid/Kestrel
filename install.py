@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Kestrel v0.5.6 — Updates Center + Accent Color + Uninstall."""
+"""Kestrel v0.5.8 — Island Sizing + Weather + Bug Fixes."""
 import sys, os, subprocess, platform, shutil, time
 from pathlib import Path
 
 APP_DIR = Path.home() / ".kestrel"
 APP_NAME = "Kestrel"
-APP_VERSION = "0.5.6"
+APP_VERSION = "0.5.8"
 MIN_PY = (3, 9)
 
 CONFIG_PY = r'''import json
@@ -19,7 +19,8 @@ DEFAULT = {
     "watcher":True,"tray_icon":True,"dynamic_island":True,"start_minimized":False},
   "scan":{"max_size_mb":50,"recursive":True,"skip_exts":[".log",".tmp",".cache"]},
   "island":{"position":"top-center","auto_hide":True,"show_on_scan_only":False,
-    "opacity":85,"expanded":False,"apps":[],"show_stats":True,"show_weather":True},
+    "opacity":85,"expanded":False,"apps":[],"show_stats":True,"show_weather":True,
+    "auto_width":True,"w_collapsed":320,"h_collapsed":48,"w_expanded":400,"h_expanded":500},
   "accelerator":{"boost_priority":"high","kill_bloat":False,
     "free_ram_on_boost":True,"enabled":False,
     "bloat_processes":["msedge","chrome","firefox","OneDrive","Teams","Discord","Spotify"]},
@@ -54,6 +55,7 @@ class Config:
         for x in k[:-1]: d=d.setdefault(x,{})
         d[k[-1]]=value
 '''
+
 I18N_PY = r'''T = {
 "ru":{"app_name":"Kestrel","tagline":"Антивирус нового поколения · by @Dan_iks tg",
 "welcome_title":"Добро пожаловать","welcome_subtitle":"Быстрая настройка",
@@ -95,8 +97,10 @@ I18N_PY = r'''T = {
 "island_pos":"Позиция","island_top":"Сверху","island_bottom":"Снизу",
 "island_autohide":"Автоскрытие","island_only_scan":"Только при сканировании",
 "island_opacity":"Прозрачность","island_apps":"Приложения",
-"island_add_app":"+ Добавить","island_show_stats":"Показывать CPU/RAM",
-"island_show_weather":"Показывать погоду",
+"island_add_app":"Добавить приложение","island_show_stats":"Показывать CPU/RAM",
+"island_show_weather":"Показывать погоду","island_auto_width":"Автоширина (по размеру текста)",
+"island_size":"Размеры острова","island_w_c":"Ширина (свернут)","island_h_c":"Высота (свернут)",
+"island_w_e":"Ширина (развернут)","island_h_e":"Высота (развернут)",
 "accel_boost":"Ускоритель","accel_on":"ВКЛ","accel_off":"ВЫКЛ",
 "accel_now":"⚡ Буст сейчас","accel_free_ram":"Освободить RAM","accel_kill_bloat":"Закрыть bloat",
 "accel_shaders":"Шейдеры","accel_clear":"Очистить","accel_detect":"Обнаружить",
@@ -105,7 +109,7 @@ I18N_PY = r'''T = {
 "graph_rtx":"Трассировка лучей (Ray Tracing)","graph_rtx_desc":"Реалистичное освещение и тени. Требует мощную видеокарту.",
 "graph_dlss":"DLSS / FSR","graph_dlss_desc":"ИИ-масштабирование. Повышает FPS.",
 "graph_args":"Доп. аргументы запуска","graph_launch":"Запустить с настройками",
-"about_text":"Kestrel 0.5.6 — открытый антивирус · by @Dan_iks tg.",
+"about_text":"Kestrel 0.5.8 — открытый антивирус · by @Dan_iks tg.",
 "quit":"Выход","show":"Показать","weather":"Погода","loading":"Загрузка...",
 "scan_started":"Сканирование начато","scan_done":"Готово","error":"Ошибка",
 "remove":"Удалить","notifications":"Уведомления","no_notifications":"Нет уведомлений",
@@ -153,8 +157,10 @@ I18N_PY = r'''T = {
 "island_pos":"Position","island_top":"Top","island_bottom":"Bottom",
 "island_autohide":"Auto-hide","island_only_scan":"Only during scan",
 "island_opacity":"Opacity","island_apps":"Apps",
-"island_add_app":"+ Add","island_show_stats":"Show CPU/RAM",
-"island_show_weather":"Show weather",
+"island_add_app":"Add App","island_show_stats":"Show CPU/RAM",
+"island_show_weather":"Show weather","island_auto_width":"Auto width (fit text)",
+"island_size":"Island Size","island_w_c":"Width (collapsed)","island_h_c":"Height (collapsed)",
+"island_w_e":"Width (expanded)","island_h_e":"Height (expanded)",
 "accel_boost":"Accelerator","accel_on":"ON","accel_off":"OFF",
 "accel_now":"⚡ Boost now","accel_free_ram":"Free RAM","accel_kill_bloat":"Kill bloat",
 "accel_shaders":"Shaders","accel_clear":"Clear","accel_detect":"Detect",
@@ -163,7 +169,7 @@ I18N_PY = r'''T = {
 "graph_rtx":"Ray Tracing","graph_rtx_desc":"Realistic lighting.",
 "graph_dlss":"DLSS / FSR","graph_dlss_desc":"AI upscaling.",
 "graph_args":"Launch arguments","graph_launch":"Launch with settings",
-"about_text":"Kestrel 0.5.6 — open antivirus · by @Dan_iks tg.",
+"about_text":"Kestrel 0.5.8 — open antivirus · by @Dan_iks tg.",
 "quit":"Quit","show":"Show","weather":"Weather","loading":"Loading...",
 "scan_started":"Scan started","scan_done":"Done","error":"Error",
 "remove":"Remove","notifications":"Notifications","no_notifications":"No notifications",
@@ -177,6 +183,7 @@ class I18n:
     def __call__(self,k): return T.get(self.lang,{}).get(k,k)
     def set_lang(self,l): self.lang=l if l in T else "ru"
 '''
+
 ENGINE_PY = r'''import hashlib, math, re, os, shutil, json, urllib.request, urllib.parse, subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -375,14 +382,15 @@ def launch_game_with_settings(path, preset, rtx, dlss, args):
     try: subprocess.Popen(cmd, shell=True)
     except Exception: pass
 '''
-MAIN_PY = r'''"""Kestrel v0.5.6 — Full Implementation (Updater + Accent + Uninstall)."""
+
+MAIN_PY = r'''"""Kestrel v0.5.8 — Full Implementation."""
 import sys, os, math, traceback, ctypes, json, subprocess, time, threading
 import urllib.request, urllib.parse, tempfile
 from pathlib import Path
 from datetime import datetime
 
 LOG = Path(__file__).parent / "kestrel.log"
-APP_V = "0.5.6"
+APP_V = "0.5.8"
 DEFAULT_UPD_URL = "https://raw.githubusercontent.com/v2211237-droid/Kestrel/main/version.json"
 def _log(m):
     try:
@@ -392,7 +400,7 @@ def _log(m):
 try:
     sys.path.insert(0,str(Path(__file__).parent))
     if sys.platform=="win32":
-        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kestrel.AntiVirus.0.5.6")
+        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kestrel.AntiVirus.0.5.8")
         except Exception: pass
 
     from PyQt6.QtWidgets import (
@@ -579,7 +587,6 @@ try:
         except Exception: return False
 
     def run_uninstall():
-        """Планирует полное удаление Kestrel после закрытия приложения."""
         app_dir=Path(__file__).parent
         if sys.platform=="win32":
             bat=Path(tempfile.gettempdir())/"kestrel_uninstall.bat"
@@ -875,9 +882,16 @@ try:
             g_frame = QFrame(); g_frame.setStyleSheet("background:rgba(255,255,255,10);border-radius:10px;")
             gl = QVBoxLayout(g_frame); gl.setContentsMargins(10,10,10,10)
             gl.addWidget(QLabel("<b>🎮 " + self.i18n("tab_graphics") + "</b>"))
+            
+            game_row = QHBoxLayout()
             self.game_combo = QComboBox(); self.game_combo.setStyleSheet("background:rgba(0,0,0,100);color:white;border:1px solid rgba(255,255,255,30);")
             self._load_games_to_combo()
-            gl.addWidget(self.game_combo)
+            game_row.addWidget(self.game_combo, 1)
+            btn_add_game = QPushButton("+"); btn_add_game.setFixedSize(24, 24)
+            btn_add_game.setToolTip("Добавить игру")
+            btn_add_game.clicked.connect(self._quick_add_game)
+            game_row.addWidget(btn_add_game)
+            gl.addLayout(game_row)
 
             gh = QHBoxLayout()
             self.preset_combo = QComboBox()
@@ -893,9 +907,10 @@ try:
             gh.addWidget(btn_launch); gl.addLayout(gh); l.addWidget(g_frame)
 
             ah=QHBoxLayout()
-            self.accel_btn=QPushButton(self.i18n("accel_off")); self.accel_btn.setObjectName("toggle")
+            self.accel_btn=QPushButton("🚀 Boost FPS")
+            self.accel_btn.setObjectName("toggle")
             self.accel_btn.setCheckable(True); self.accel_btn.setChecked(self.cfg.get("accelerator","enabled",default=False))
-            self._update_accel_btn(); self.accel_btn.toggled.connect(self._toggle_accel)
+            self._update_accel_btn(); self.accel_btn.toggled.connect(self._toggle_boost_fps)
             ah.addWidget(QLabel("⚡ "+self.i18n("quick_actions"))); ah.addStretch(); ah.addWidget(self.accel_btn)
             l.addLayout(ah)
 
@@ -912,12 +927,27 @@ try:
             self.frame.layout().addWidget(self.expanded)
             self._rebuild_apps()
 
+        def _quick_add_game(self):
+            p, _ = QFileDialog.getOpenFileName(None, "Выбрать игру", filter="Executable (*.exe)")
+            if not p: return
+            name = Path(p).stem
+            profiles = self.cfg.get("graphics_profiles", default=[]) or []
+            profiles.append({"name": name, "path": p, "preset": "none", "rtx": False, "dlss": False, "args": ""})
+            self.cfg.set("graphics_profiles", value=profiles)
+            self.cfg.save()
+            self._load_games_to_combo()
+            self.notify("Добавлено", f"Игра {name} добавлена")
+
         def _load_games_to_combo(self):
+            current = self.game_combo.currentText()
             self.game_combo.clear()
             games = self.cfg.get("graphics_profiles", default=[]) or []
-            if not games: self.game_combo.addItem("Нет игр", "")
+            if not games:
+                self.game_combo.addItem("Нет игр", "")
             else:
                 for g in games: self.game_combo.addItem(g["name"], g["path"])
+                idx = self.game_combo.findText(current)
+                if idx >= 0: self.game_combo.setCurrentIndex(idx)
 
         def _launch_game_from_island(self):
             path = self.game_combo.currentData()
@@ -964,18 +994,31 @@ try:
             self._expand(); QTimer.singleShot(8000, self._reset_notif)
 
         def _reset_notif(self):
-            self._notif_active = False; self.c_notif.setStyleSheet(f"color:#fff;font-weight:600;")
-            self.notif_area.setText(self.i18n("no_notifications")); self.notif_area.setStyleSheet("color:#e0e5f0;")
+            self._notif_active = False
+            self.c_notif.setStyleSheet(f"color:#fff;font-weight:600;")
+            self.notif_area.setText(self.i18n("no_notifications"))
+            self.notif_area.setStyleSheet("color:#e0e5f0;")
             self.action_btns.setVisible(False)
+            # Сбрасываем вечный статус "Готово 100%"
+            self._status = self.i18n("ready")
+            self.c_lbl.setText(self._status)
+            self.e_status.setText(self._status)
 
         def _update_accel_btn(self):
-            on=self.accel_btn.isChecked(); self.accel_btn.setText(self.i18n("accel_on") if on else self.i18n("accel_off"))
-        def _toggle_accel(self,checked):
-            self.cfg.set("accelerator","enabled",value=checked); self.cfg.save(); self._update_accel_btn()
+            on = self.accel_btn.isChecked()
+            self.accel_btn.setText("🚀 Boost FPS: ВКЛ" if on else "🚀 Boost FPS: ВЫКЛ")
+
+        def _toggle_boost_fps(self, checked):
+            self.cfg.set("accelerator", "enabled", value=checked)
+            self.cfg.save()
+            self._update_accel_btn()
+            if checked:
+                self._boost_now()
+
         def _boost_now(self):
-            if self.cfg.get("accelerator","free_ram_on_boost",default=True): free_ram()
-            if self.cfg.get("accelerator","kill_bloat",default=False): kill_bloat(self.cfg.get("accelerator","bloat_processes"))
-            self.notify("Boost", "RAM и bloat очищены")
+            n = free_ram()
+            k = kill_bloat(self.cfg.get("accelerator", "bloat_processes"))
+            self.notify("⚡ Boost FPS", f"RAM очищена ({n} проц.), закрыто {len(k)} фоновых задач.")
 
         def _rebuild_apps(self):
             while self.apps_grid.count():
@@ -985,7 +1028,21 @@ try:
             for i,app in enumerate(apps[:8]):
                 btn=self._make_app_btn(app); self.apps_grid.addWidget(btn,i//4,i%4)
             if not apps:
-                hint=QLabel("— "+self.i18n("island_add_app")); hint.setObjectName("isS"); self.apps_grid.addWidget(hint,0,0)
+                add_btn = QPushButton("+")
+                add_btn.setObjectName("appBtn")
+                add_btn.setFixedHeight(38)
+                add_btn.clicked.connect(self._add_app)
+                self.apps_grid.addWidget(add_btn, 0, 0)
+
+        def _add_app(self):
+            p, _ = QFileDialog.getOpenFileName(None, self.i18n("island_add_app"), filter="Executables (*.exe *.bat *.cmd)")
+            if not p: return
+            name = Path(p).stem[:12]
+            apps = self.cfg.get("island", "apps", default=[]) or []
+            apps.append({"name": name, "path": p})
+            self.cfg.set("island", "apps", value=apps)
+            self.cfg.save()
+            self._rebuild_apps()
 
         def _make_app_btn(self,app):
             name=app.get("name","App"); path=app.get("path","")
@@ -1021,18 +1078,40 @@ try:
             self._wth=WeatherThread(self.cfg.get("city","")); self._wth.ready.connect(self._weather_done); self._wth.start()
 
         def _weather_done(self,data):
-            if not data: self.c_weather.setText("🌡️ —"); self.w_temp.setText("—"); return
-            self.c_weather.setText(f"{data['icon']} {data['temp']}")
-            self.w_icon.setText(data["icon"]); self.w_temp.setText(data["temp"])
+            if not data:
+                self.c_weather.setText("🌡️ —")
+                self.w_temp.setText("—")
+                return
+            desc = data.get('desc', '')
+            self.c_weather.setText(f"{data['icon']} {data['temp']} {desc}")
+            self.c_weather.setToolTip(f"{data['desc']}, влажн. {data['humidity']}, ветер {data['wind']}")
+            self.w_icon.setText(data["icon"])
+            self.w_temp.setText(data["temp"])
+            self._set_size(self._expanded) # Adjust width if auto_size is on
 
         def _show_collapsed(self): self.collapsed.setVisible(True); self.expanded.setVisible(False)
         def _show_expanded(self): self.collapsed.setVisible(False); self.expanded.setVisible(True)
         def _set_size(self,expanded):
             self._expanded=expanded
-            if expanded: self.setFixedSize(400,500)
-            else: self.setFixedSize(320,48)
+            if expanded:
+                w = self.cfg.get("island", "w_expanded", default=400)
+                h = self.cfg.get("island", "h_expanded", default=500)
+                self.setFixedSize(w, h)
+            else:
+                h = self.cfg.get("island", "h_collapsed", default=48)
+                if self.cfg.get("island", "auto_width", default=True):
+                    # Force layout to calculate size
+                    self.collapsed.adjustSize()
+                    self.frame.layout().activate()
+                    w = self.collapsed.sizeHint().width()
+                    self.setFixedSize(w, h)
+                else:
+                    w = self.cfg.get("island", "w_collapsed", default=320)
+                    self.setFixedSize(w, h)
             self.frame.setGeometry(0,0,self.width(),self.height())
+
         def _expand(self):
+            self._load_games_to_combo() # Обновляем игры при открытии
             self._show_expanded(); self._set_size(True); self._reposition()
             self._outside=0
             self.cfg.set("island","expanded",value=True); self.cfg.save(); self.setFocus()
@@ -1327,6 +1406,29 @@ try:
             self.iss=QCheckBox(self.i18n("island_show_stats")); self.iss.setChecked(self.cfg.get("island","show_stats",default=True)); l.addWidget(self.iss)
             l.addWidget(self._l(self.i18n("island_opacity")))
             self.iop=QSlider(Qt.Orientation.Horizontal); self.iop.setRange(30,100); self.iop.setValue(int(self.cfg.get("island","opacity",default=85))); l.addWidget(self.iop)
+            
+            l.addWidget(self._l(self.i18n("island_size")))
+            sz_l = QGridLayout()
+            sz_l.addWidget(QLabel(self.i18n("island_w_c")), 0, 0)
+            self.w_c = QSpinBox(); self.w_c.setRange(150, 1000); self.w_c.setValue(self.cfg.get("island", "w_collapsed", default=320))
+            sz_l.addWidget(self.w_c, 0, 1)
+            sz_l.addWidget(QLabel(self.i18n("island_h_c")), 1, 0)
+            self.h_c = QSpinBox(); self.h_c.setRange(24, 200); self.h_c.setValue(self.cfg.get("island", "h_collapsed", default=48))
+            sz_l.addWidget(self.h_c, 1, 1)
+            sz_l.addWidget(QLabel(self.i18n("island_w_e")), 2, 0)
+            self.w_e = QSpinBox(); self.w_e.setRange(200, 1500); self.w_e.setValue(self.cfg.get("island", "w_expanded", default=400))
+            sz_l.addWidget(self.w_e, 2, 1)
+            sz_l.addWidget(QLabel(self.i18n("island_h_e")), 3, 0)
+            self.h_e = QSpinBox(); self.h_e.setRange(200, 1500); self.h_e.setValue(self.cfg.get("island", "h_expanded", default=500))
+            sz_l.addWidget(self.h_e, 3, 1)
+            l.addLayout(sz_l)
+            
+            self.auto_w = QCheckBox(self.i18n("island_auto_width"))
+            self.auto_w.setChecked(self.cfg.get("island", "auto_width", default=True))
+            self.auto_w.toggled.connect(lambda c: self.w_c.setEnabled(not c))
+            self.w_c.setEnabled(not self.auto_w.isChecked())
+            l.addWidget(self.auto_w)
+            
             l.addStretch(); return w
         def _vt(self):
             w=QWidget(); l=QVBoxLayout(w); l.setContentsMargins(20,20,20,20); l.setSpacing(12)
@@ -1379,6 +1481,11 @@ try:
             self.cfg.set("city",value=self.city.text().strip()); self.cfg.set("api_key",value=self.api.text().strip())
             self.cfg.set("island","show_weather",value=self.isw.isChecked()); self.cfg.set("island","show_stats",value=self.iss.isChecked())
             self.cfg.set("island","opacity",value=self.iop.value())
+            self.cfg.set("island","auto_width",value=self.auto_w.isChecked())
+            self.cfg.set("island","w_collapsed",value=self.w_c.value())
+            self.cfg.set("island","h_collapsed",value=self.h_c.value())
+            self.cfg.set("island","w_expanded",value=self.w_e.value())
+            self.cfg.set("island","h_expanded",value=self.h_e.value())
             self.cfg.set("accelerator","free_ram_on_boost",value=self.frb.isChecked()); self.cfg.set("accelerator","kill_bloat",value=self.kb.isChecked())
             self.cfg.set("update","auto_check",value=self.upd_auto.isChecked())
             self.cfg.set("update","interval_min",value=self.upd_int.currentData())
@@ -1517,7 +1624,6 @@ try:
                 if self.island: self.island.notify("Kestrel", "Свёрнуто в трей")
             else: e.accept()
 
-        # ---------- Обновления ----------
         def restart_upd_timer(self):
             mins=max(5,int(self.cfg.get("update","interval_min",default=60)))
             self._upd_timer.start(mins*60*1000)
@@ -1652,7 +1758,7 @@ def main():
     install_deps()
     close_running()
     write_files(); gen_icons()
-    print("\n✅ v0.5.6 installed! Запуск...")
+    print("\n✅ v0.5.8 installed! Запуск...")
     main_py=APP_DIR/"main.py"
     if platform.system()=="Windows":
         pw=Path(sys.executable).parent/"pythonw.exe"
