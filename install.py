@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Kestrel v0.5.8 — Island Sizing + Weather + Bug Fixes."""
+"""Kestrel v0.5.9 — Expandable Results + Bugfixes."""
 import sys, os, subprocess, platform, shutil, time
 from pathlib import Path
 
 APP_DIR = Path.home() / ".kestrel"
 APP_NAME = "Kestrel"
-APP_VERSION = "0.5.8"
+APP_VERSION = "0.5.9"
 MIN_PY = (3, 9)
 
 CONFIG_PY = r'''import json
@@ -65,8 +65,8 @@ I18N_PY = r'''T = {
 "scan_file":"Сканировать файл","scan_folder":"Сканировать папку","settings":"Настройки","stop":"Стоп",
 "drop_hint":"Перетащите файлы сюда","drop_subhint":"или используйте кнопки выше",
 "ready":"Готов","scanning":"Сканирование","results":"Результаты","log":"Журнал",
-"file":"Файл","verdict":"Вердикт","threats":"Угроз","path":"Путь",
-"clean":"Чисто","suspicious":"Подозрительно","malicious":"Опасно",
+"file":"Файл","verdict":"Вердикт","threats_count":"Обнаружения","threat_details":"Детали","path":"Путь",
+"clean":"Чисто","suspicious":"Подозрительно","malicious":"Опасно","clear":"Очистить",
 "settings_title":"Настройки","tab_general":"Общее","tab_features":"Функции","tab_vt":"VirusTotal",
 "tab_scan":"Сканирование","tab_island":"Остров","tab_accel":"Ускоритель","tab_graphics":"Графика",
 "tab_updates":"Обновления","tab_about":"О программе",
@@ -109,14 +109,15 @@ I18N_PY = r'''T = {
 "graph_rtx":"Трассировка лучей (Ray Tracing)","graph_rtx_desc":"Реалистичное освещение и тени. Требует мощную видеокарту.",
 "graph_dlss":"DLSS / FSR","graph_dlss_desc":"ИИ-масштабирование. Повышает FPS.",
 "graph_args":"Доп. аргументы запуска","graph_launch":"Запустить с настройками",
-"about_text":"Kestrel 0.5.8 — открытый антивирус · by @Dan_iks tg.",
+"about_text":"Kestrel 0.5.9 — открытый антивирус · by @Dan_iks tg.",
 "quit":"Выход","show":"Показать","weather":"Погода","loading":"Загрузка...",
 "scan_started":"Сканирование начато","scan_done":"Готово","error":"Ошибка",
 "remove":"Удалить","notifications":"Уведомления","no_notifications":"Нет уведомлений",
 "preset_none":"Нету", "preset_low":"Низкие", "preset_med":"Средние", "preset_high":"Высокие", "preset_ultra":"Ультра",
 "game_running":"Игра запущена", "quick_actions":"Быстрые действия",
 "new_download":"Новый файл","check_file":"Проверить этот файл?","yes":"Да","no":"Нет",
-"scan_now":"Сканировать сейчас"},
+"scan_now":"Сканировать сейчас", "local_heuristics":"Локальная эвристика",
+"expand":"Развернуть", "collapse":"Свернуть"},
 "en":{"app_name":"Kestrel","tagline":"Next-generation antivirus · by @Dan_iks tg",
 "welcome_title":"Welcome","welcome_subtitle":"Quick setup",
 "language":"Language","city_label":"Your city (for weather)","city_hint":"e.g. New York, Tokyo",
@@ -125,8 +126,8 @@ I18N_PY = r'''T = {
 "scan_file":"Scan file","scan_folder":"Scan folder","settings":"Settings","stop":"Stop",
 "drop_hint":"Drop files here","drop_subhint":"or use buttons above",
 "ready":"Ready","scanning":"Scanning","results":"Results","log":"Log",
-"file":"File","verdict":"Verdict","threats":"Threats","path":"Path",
-"clean":"Clean","suspicious":"Suspicious","malicious":"Malicious",
+"file":"File","verdict":"Verdict","threats_count":"Detections","threat_details":"Details","path":"Path",
+"clean":"Clean","suspicious":"Suspicious","malicious":"Malicious","clear":"Clear",
 "settings_title":"Settings","tab_general":"General","tab_features":"Features","tab_vt":"VirusTotal",
 "tab_scan":"Scan","tab_island":"Island","tab_accel":"Accelerator","tab_graphics":"Graphics",
 "tab_updates":"Updates","tab_about":"About",
@@ -169,14 +170,15 @@ I18N_PY = r'''T = {
 "graph_rtx":"Ray Tracing","graph_rtx_desc":"Realistic lighting.",
 "graph_dlss":"DLSS / FSR","graph_dlss_desc":"AI upscaling.",
 "graph_args":"Launch arguments","graph_launch":"Launch with settings",
-"about_text":"Kestrel 0.5.8 — open antivirus · by @Dan_iks tg.",
+"about_text":"Kestrel 0.5.9 — open antivirus · by @Dan_iks tg.",
 "quit":"Quit","show":"Show","weather":"Weather","loading":"Loading...",
 "scan_started":"Scan started","scan_done":"Done","error":"Error",
 "remove":"Remove","notifications":"Notifications","no_notifications":"No notifications",
 "preset_none":"None", "preset_low":"Low", "preset_med":"Medium", "preset_high":"High", "preset_ultra":"Ultra",
 "game_running":"Game running", "quick_actions":"Quick Actions",
 "new_download":"New file","check_file":"Scan this file?","yes":"Yes","no":"No",
-"scan_now":"Scan now"},
+"scan_now":"Scan now", "local_heuristics":"Local heuristics",
+"expand":"Expand", "collapse":"Collapse"},
 }
 class I18n:
     def __init__(self,lang="ru"): self.lang=lang if lang in T else "ru"
@@ -210,10 +212,10 @@ def shannon(d):
 def analyze_heuristics(path,max_read=4*1024*1024):
     r=HResult(); p=Path(path)
     if not p.is_file(): return r
-    if DOUBLE.search(p.name): r.score+=40
+    if DOUBLE.search(p.name): r.score+=40; r.reasons.append("Двойное расширение")
     try: head=p.open("rb").read(max_read)
     except OSError: return r
-    if shannon(head[:65536])>7.5 and len(head)>4096: r.score+=20
+    if shannon(head[:65536])>7.5 and len(head)>4096: r.score+=20; r.reasons.append("Высокая энтропия")
     if head[:2]==b"MZ":
         try:
             import pefile
@@ -221,10 +223,10 @@ def analyze_heuristics(path,max_read=4*1024*1024):
             pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"]])
             imps={i.name.decode(errors="ignore") for e in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]) for i in e.imports if i.name}
             sus=imps&{"VirtualAllocEx","WriteProcessMemory","CreateRemoteThread","SetWindowsHookExA","GetAsyncKeyState","URLDownloadToFileA","WinExec"}
-            if sus: r.score+=30
+            if sus: r.score+=30; r.reasons.append("Подозрительные импорты")
         except Exception: pass
     for s in STRONG:
-        if re.search(s,head,re.I): r.score+=15
+        if re.search(s,head,re.I): r.score+=15; r.reasons.append(s.decode(errors="ignore"))
     for s in WEAK:
         if re.search(s,head,re.I): r.score+=3
     r.score=min(100,r.score)
@@ -243,8 +245,19 @@ def vt_lookup(key,sha):
         with vt.Client(key) as c: obj=c.get_object("/files/"+sha)
     except Exception as e: return {"found":False,"error":str(e)}
     s=obj.last_analysis_stats
+    detections=[]
+    try:
+        results = obj.last_analysis_results
+        if results:
+            for eng, res in results.items():
+                if res.get("category") in ("malicious", "suspicious"):
+                    threat = res.get("result", "Unknown")
+                    detections.append(f"{eng}: {threat}")
+    except Exception: pass
+    
     return {"found":True,"malicious":s.get("malicious",0),"suspicious":s.get("suspicious",0),
-            "harmless":s.get("harmless",0),"undetected":s.get("undetected",0),"total":sum(s.values())}
+            "harmless":s.get("harmless",0),"undetected":s.get("undetected",0),"total":sum(s.values()),
+            "detections": detections}
 
 def list_processes():
     try:
@@ -383,14 +396,14 @@ def launch_game_with_settings(path, preset, rtx, dlss, args):
     except Exception: pass
 '''
 
-MAIN_PY = r'''"""Kestrel v0.5.8 — Full Implementation."""
+MAIN_PY = r'''"""Kestrel v0.5.9 — Expandable Results + Bugfixes."""
 import sys, os, math, traceback, ctypes, json, subprocess, time, threading
 import urllib.request, urllib.parse, tempfile
 from pathlib import Path
 from datetime import datetime
 
 LOG = Path(__file__).parent / "kestrel.log"
-APP_V = "0.5.8"
+APP_V = "0.5.9"
 DEFAULT_UPD_URL = "https://raw.githubusercontent.com/v2211237-droid/Kestrel/main/version.json"
 def _log(m):
     try:
@@ -400,12 +413,12 @@ def _log(m):
 try:
     sys.path.insert(0,str(Path(__file__).parent))
     if sys.platform=="win32":
-        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kestrel.AntiVirus.0.5.8")
+        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kestrel.AntiVirus.0.5.9")
         except Exception: pass
 
     from PyQt6.QtWidgets import (
         QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,
-        QPushButton,QLabel,QTableWidget,QTableWidgetItem,QHeaderView,
+        QPushButton,QLabel,QHeaderView, QTreeWidget, QTreeWidgetItem,
         QFileDialog,QProgressBar,QTextEdit,QTabWidget,QDialog,
         QLineEdit,QComboBox,QCheckBox,QSpinBox,QColorDialog,QMessageBox,
         QFrame,QScrollArea,QListWidget,QListWidgetItem,QSystemTrayIcon,QMenu,
@@ -523,7 +536,12 @@ try:
         QLineEdit,QComboBox,QSpinBox {{ background:{t['surface2']};color:{t['text']};border:1px solid {t['border']};border-radius:{cr};padding:8px 12px; }}
         QLineEdit:focus,QComboBox:focus,QSpinBox:focus {{ border-color:{accent}; }}
         QComboBox QAbstractItemView {{ background:{t['surface2']};color:{t['text']}; }}
-        QTableWidget {{ background:{t['surface']};alternate-background-color:{t['surface2']};border:1px solid {t['border']};border-radius:{cr};gridline-color:{t['border']};color:{t['text']}; }}
+        
+        QTreeWidget {{ background:{t['surface']};alternate-background-color:{t['surface2']};border:1px solid {t['border']};border-radius:{cr};color:{t['text']}; outline: none; }}
+        QTreeWidget::item {{ padding: 6px; }}
+        QTreeWidget::item:selected {{ background:{accent}40;color:{t['text']}; }}
+        QTreeView::branch {{ background: transparent; }}
+        
         QHeaderView::section {{ background:{t['surface2']};color:{t['dim']};border:none;border-bottom:1px solid {t['border']};padding:8px;font-weight:600;font-size:11px; }}
         QProgressBar {{ background:{t['surface2']};border:1px solid {t['border']};border-radius:{cr};text-align:center;height:22px;font-weight:600;color:{t['text']}; }}
         QProgressBar::chunk {{ background:{accent};border-radius:{cr}; }}
@@ -999,7 +1017,6 @@ try:
             self.notif_area.setText(self.i18n("no_notifications"))
             self.notif_area.setStyleSheet("color:#e0e5f0;")
             self.action_btns.setVisible(False)
-            # Сбрасываем вечный статус "Готово 100%"
             self._status = self.i18n("ready")
             self.c_lbl.setText(self._status)
             self.e_status.setText(self._status)
@@ -1087,7 +1104,7 @@ try:
             self.c_weather.setToolTip(f"{data['desc']}, влажн. {data['humidity']}, ветер {data['wind']}")
             self.w_icon.setText(data["icon"])
             self.w_temp.setText(data["temp"])
-            self._set_size(self._expanded) # Adjust width if auto_size is on
+            self._set_size(self._expanded)
 
         def _show_collapsed(self): self.collapsed.setVisible(True); self.expanded.setVisible(False)
         def _show_expanded(self): self.collapsed.setVisible(False); self.expanded.setVisible(True)
@@ -1100,7 +1117,6 @@ try:
             else:
                 h = self.cfg.get("island", "h_collapsed", default=48)
                 if self.cfg.get("island", "auto_width", default=True):
-                    # Force layout to calculate size
                     self.collapsed.adjustSize()
                     self.frame.layout().activate()
                     w = self.collapsed.sizeHint().width()
@@ -1111,7 +1127,7 @@ try:
             self.frame.setGeometry(0,0,self.width(),self.height())
 
         def _expand(self):
-            self._load_games_to_combo() # Обновляем игры при открытии
+            self._load_games_to_combo()
             self._show_expanded(); self._set_size(True); self._reposition()
             self._outside=0
             self.cfg.set("island","expanded",value=True); self.cfg.save(); self.setFocus()
@@ -1533,15 +1549,58 @@ try:
             r.addWidget(self.fb); r.addWidget(self.db); r.addWidget(self.tb2); r.addStretch(); l.addLayout(r)
             self.pb=QProgressBar(); self.pb.setValue(0); l.addWidget(self.pb)
             self.st=QLabel(self.i18n("ready")); self.st.setObjectName("sub"); l.addWidget(self.st)
+            
             self.tabs=QTabWidget()
-            self.tbl=QTableWidget(0,3); self.tbl.setHorizontalHeaderLabels([self.i18n("file"),self.i18n("verdict"),self.i18n("path")])
-            self.tbl.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch); self.tbl.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents); self.tbl.horizontalHeader().setSectionResizeMode(2,QHeaderView.ResizeMode.Stretch)
-            self.tbl.setAlternatingRowColors(True); self.tbl.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-            self.tabs.addTab(self.tbl,self.i18n("results"))
+            
+            # ДЕРЕВО РЕЗУЛЬТАТОВ С КНОПКОЙ СПРАВА
+            res_widget = QWidget()
+            res_layout = QVBoxLayout(res_widget)
+            res_layout.setContentsMargins(0,0,0,0)
+            
+            top_bar = QHBoxLayout()
+            self.clear_btn = QPushButton("🗑 " + self.i18n("clear"))
+            self.clear_btn.setFixedWidth(120)
+            self.clear_btn.clicked.connect(self._clear_results)
+            top_bar.addStretch()
+            top_bar.addWidget(self.clear_btn)
+            res_layout.addLayout(top_bar)
+            
+            self.tbl = QTreeWidget()
+            self.tbl.setHeaderLabels([
+                self.i18n("file"), self.i18n("verdict"), 
+                self.i18n("threats_count"), self.i18n("path"), ""
+            ])
+            self.tbl.header().setSectionResizeMode(0,QHeaderView.ResizeMode.ResizeToContents)
+            self.tbl.header().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents)
+            self.tbl.header().setSectionResizeMode(2,QHeaderView.ResizeMode.ResizeToContents)
+            self.tbl.header().setSectionResizeMode(3,QHeaderView.ResizeMode.Stretch)
+            self.tbl.header().setSectionResizeMode(4,QHeaderView.ResizeMode.ResizeToContents)
+            self.tbl.setAlternatingRowColors(True)
+            
+            self.tbl.itemExpanded.connect(self._on_item_expanded)
+            self.tbl.itemCollapsed.connect(self._on_item_collapsed)
+            
+            res_layout.addWidget(self.tbl)
+            self.tabs.addTab(res_widget,self.i18n("results"))
+            
             self.logv=QTextEdit(); self.logv.setReadOnly(True); self.tabs.addTab(self.logv,self.i18n("log"))
             self.tabs.addTab(AccelWidget(self.cfg,self.i18n),self.i18n("tab_accel"))
             self.tabs.addTab(GraphicsWidget(self.cfg,self.i18n),self.i18n("tab_graphics"))
             l.addWidget(self.tabs,1)
+
+        def _clear_results(self):
+            self.tbl.clear()
+            self.logv.clear()
+            self.st.setText(self.i18n("ready"))
+
+        def _on_item_expanded(self, item):
+            w = self.tbl.itemWidget(item, 4)
+            if isinstance(w, QPushButton): w.setText(self.i18n("collapse"))
+
+        def _on_item_collapsed(self, item):
+            w = self.tbl.itemWidget(item, 4)
+            if isinstance(w, QPushButton): w.setText(self.i18n("expand"))
+
         def _setup_tray(self):
             if not self.cfg.get("features","tray_icon",default=True): return
             if not QSystemTrayIcon.isSystemTrayAvailable(): return
@@ -1591,7 +1650,8 @@ try:
             if p: self._start([p])
         def _start(self,targets):
             if self.worker and self.worker.isRunning(): return
-            self.tbl.setRowCount(0); self.logv.clear(); self.pb.setValue(0); self._busy(True)
+            # НЕ ОЧИЩАЕМ ТАБЛИЦУ, чтобы сохранить историю
+            self.logv.clear(); self.pb.setValue(0); self._busy(True)
             self.worker=ScanWorker(targets,self.cfg,self.i18n)
             self.worker.progress.connect(self._prog); self.worker.result.connect(self._res); self.worker.done.connect(self._fin)
             self.worker.start(); self._log(self.i18n("scan_started")+": "+", ".join(targets))
@@ -1604,19 +1664,67 @@ try:
             self.pb.setMaximum(total); self.pb.setValue(cur); pct=int(cur*100/max(total,1))
             self.st.setText(f"{self.i18n('scanning')} [{cur}/{total}] {name}")
             if self.island: self.island.update_status(name,pct)
+            
         def _res(self,r):
-            row=self.tbl.rowCount(); self.tbl.insertRow(row)
-            self.tbl.setItem(row,0,QTableWidgetItem(r["name"]))
-            v=r["verdict"]; lb={"CLEAN":self.i18n("clean"),"SUSPICIOUS":self.i18n("suspicious"),"MALICIOUS":self.i18n("malicious"),"ERROR":"ERROR"}
+            item = QTreeWidgetItem(self.tbl)
+            item.setText(0, r["name"])
+            
+            v=r["verdict"]
+            lb={"CLEAN":self.i18n("clean"),"SUSPICIOUS":self.i18n("suspicious"),"MALICIOUS":self.i18n("malicious"),"ERROR":"ERROR"}
             col={"CLEAN":"#00d4aa","SUSPICIOUS":"#ffb020","MALICIOUS":"#ff4757","ERROR":"#666"}
-            it=QTableWidgetItem(lb.get(v,v)); it.setForeground(QColor(col.get(v,"#fff"))); f=QFont(); f.setBold(True); it.setFont(f); self.tbl.setItem(row,1,it)
-            self.tbl.setItem(row,2,QTableWidgetItem(r["path"])); self._log(f"{r['name']}: {lb.get(v,v)}")
+            
+            item.setText(1, lb.get(v,v))
+            item.setForeground(1, QColor(col.get(v,"#fff")))
+            f=QFont(); f.setBold(True); item.setFont(1, f)
+            
+            threats_str = "-"
+            vt = r.get("vt")
+            h = r.get("heuristics")
+            detections_list = []
+            
+            if vt and vt.get("found"):
+                mal = vt.get("malicious",0)
+                sus = vt.get("suspicious",0)
+                tot = vt.get("total",0)
+                if mal > 0 or sus > 0:
+                    threats_str = f"{mal + sus} / {tot}"
+                    detections_list = vt.get("detections", [])
+            elif h and h.verdict != "CLEAN":
+                threats_str = self.i18n("local_heuristics")
+                detections_list = h.reasons
+                
+            item.setText(2, threats_str)
+            item.setText(3, r["path"])
+            
+            if detections_list:
+                for det in detections_list:
+                    child = QTreeWidgetItem(item)
+                    if ":" in det:
+                        eng, thrt = det.split(":", 1)
+                        child.setText(0, f"↳ {eng.strip()}")
+                        child.setText(1, thrt.strip())
+                    else:
+                        child.setText(0, f"↳ {det}")
+                
+                btn = QPushButton(self.i18n("expand"))
+                btn.setStyleSheet("QPushButton { padding: 2px 8px; font-size: 11px; margin: 2px; border-radius: 4px; }")
+                btn.clicked.connect(lambda checked=False, i=item: i.setExpanded(not i.isExpanded()))
+                self.tbl.setItemWidget(item, 4, btn)
+                
+                item.setExpanded(False)
+                
+            self.tbl.addTopLevelItem(item)
+            self._log(f"{r['name']}: {lb.get(v,v)} | {threats_str}")
+            
         def _fin(self,ok,msg):
             self._busy(False); self.st.setText(msg); self._log(msg)
             if self.island:
                 self.island.update_status(msg,100)
-                if self.cfg.get("features","notifications",default=True): self.island.notify("Kestrel", msg)
-            if ok and self.tray and self.cfg.get("features","notifications",default=True) and not self.island: self.tray.showMessage("Kestrel",msg)
+                # Уведомление в острове показываем только если главное окно свернуто или скрыто
+                if self.cfg.get("features","notifications",default=True) and not self.isVisible():
+                    self.island.notify("Kestrel", msg)
+            if ok and self.tray and self.cfg.get("features","notifications",default=True) and not self.isVisible():
+                self.tray.showMessage("Kestrel",msg)
         def _log(self,t): self.logv.append(f"[{datetime.now().strftime('%H:%M:%S')}] {t}")
         def closeEvent(self,e):
             if self.cfg.get("features","tray_icon",default=True) and self.tray:
@@ -1758,7 +1866,7 @@ def main():
     install_deps()
     close_running()
     write_files(); gen_icons()
-    print("\n✅ v0.5.8 installed! Запуск...")
+    print("\n✅ v0.5.9 installed! Запуск...")
     main_py=APP_DIR/"main.py"
     if platform.system()=="Windows":
         pw=Path(sys.executable).parent/"pythonw.exe"
